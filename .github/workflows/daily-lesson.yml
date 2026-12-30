@@ -1,0 +1,116 @@
+name: Daily Dev Lab Lesson
+
+on:
+  # 9:00 AM Asia/Manila (UTC+8) == 01:00 UTC
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      model:
+        description: "Gemini model (free-tier compatible)"
+        required: false
+        default: "gemini-3.5-flash-lite"
+        type: string
+      dry_run:
+        description: "Generate and validate without committing"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: daily-dev-lab
+  cancel-in-progress: false
+
+jobs:
+  # Read-only job: generated code runs here with no repository write token.
+  generate-lesson:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.generate.outputs.changed }}
+      lesson_path: ${{ steps.generate.outputs.lesson_path }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js (code execution checks)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run local test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Generate, validate, and test lesson
+        id: generate
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ inputs.model || 'gemini-3.5-flash-lite' }}
+        run: |
+          python scripts/generate_lesson.py \
+            --staging-dir lesson-bundle \
+            --commit-message-file lesson-bundle/commit_message.txt \
+            ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Upload validated lesson bundle
+        if: steps.generate.outputs.changed == 'true' && inputs.dry_run != true
+        uses: actions/upload-artifact@v4
+        with:
+          name: lesson-bundle
+          path: lesson-bundle
+          retention-days: 1
+          if-no-files-found: error
+
+  # Only this job receives a token with write permission, after code execution is over.
+  commit-lesson:
+    needs: generate-lesson
+    if: github.ref == 'refs/heads/main' && needs.generate-lesson.outputs.changed == 'true' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download validated lesson bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: lesson-bundle
+          path: lesson-bundle
+
+      - name: Commit and push lesson
+        env:
+          LESSON_PATH: ${{ needs.generate-lesson.outputs.lesson_path }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GIT_AUTHOR_NAME: bulsu-jbpgarma
+          GIT_AUTHOR_EMAIL: 2024100798@ms.bulsu.edu.ph
+          GIT_COMMITTER_NAME: bulsu-jbpgarma
+          GIT_COMMITTER_EMAIL: 2024100798@ms.bulsu.edu.ph
+        run: |
+          git config user.name "$GIT_AUTHOR_NAME"
+          git config user.email "$GIT_AUTHOR_EMAIL"
+          mkdir -p "$(dirname "$LESSON_PATH")" data
+          cp -- "lesson-bundle/$LESSON_PATH" "$LESSON_PATH"
+          cp -- lesson-bundle/data/topics.json data/topics.json
+          git add -- "$LESSON_PATH" data/topics.json
+          if git diff --cached --quiet; then
+            echo "No staged changes to commit."
+            exit 0
+          fi
+          git commit -F lesson-bundle/commit_message.txt
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
+          git push origin HEAD:main
+          git config --local --unset-all http.https://github.com/.extraheader || true
