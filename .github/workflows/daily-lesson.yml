@@ -95,9 +95,9 @@ jobs:
           LESSON_PATH: ${{ needs.generate-lesson.outputs.lesson_path }}
           GITHUB_TOKEN: ${{ github.token }}
           GIT_AUTHOR_NAME: bulsu-jbpgarma
-          GIT_AUTHOR_EMAIL: 2024100798@ms.bulsu.edu.ph
+          GIT_AUTHOR_EMAIL: ${{ github.actor }}@users.noreply.github.com
           GIT_COMMITTER_NAME: bulsu-jbpgarma
-          GIT_COMMITTER_EMAIL: 2024100798@ms.bulsu.edu.ph
+          GIT_COMMITTER_EMAIL: ${{ github.actor }}@users.noreply.github.com
         run: |
           git config user.name "$GIT_AUTHOR_NAME"
           git config user.email "$GIT_AUTHOR_EMAIL"

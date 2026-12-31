@@ -98,7 +98,7 @@ Outputs are written to `--staging-dir lesson-bundle` and transferred via a short
 
 Precedence: workflow `model` input → `GEMINI_MODEL` env → `config.json` → built-in defaults.
 
-The `commit-lesson` job sets `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL` to `bulsu-jbpgarma <2024100798@ms.bulsu.edu.ph>` (matching the configured GitHub-associated email) and commits with `git commit -F lesson-bundle/commit_message.txt`, where the message file comes from the staging artifact and is never committed itself. Push authentication is configured via a temporary `http.https://github.com/.extraheader` entry derived from `github.token` and removed immediately after the push; the generation job never sees a write token.
+The `commit-lesson` job sets `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL` to the triggering actor and its `{actor}@users.noreply.github.com` address, preserving GitHub attribution without exposing a personal email. It commits with `git commit -F lesson-bundle/commit_message.txt`, where the message file comes from the staging artifact and is never committed itself. Push authentication is configured via a temporary `http.https://github.com/.extraheader` entry derived from `github.token` and removed immediately after the push; the generation job never sees a write token.
 
 ## Extension points
 

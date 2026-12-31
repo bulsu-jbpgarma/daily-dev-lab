@@ -12,7 +12,7 @@ Automated daily programming lessons (JavaScript, React, TypeScript, SQL, full-st
 - **Stdlib-only Python.** Do not add third-party Python dependencies; keep the architecture small and free-tier friendly (one lesson generation per day, max 2 content attempts + bounded transient retries).
 - **One successful commit per day.** Preserve the guards in `scripts/generate_lesson.py` (lesson file for the Manila date + `lesson(...)` commit on that date in git history). Never commit on validation, code-test, or API failure.
 - **Validate before writing.** Keep schema/section/duplicate/secret validation in `scripts/lesson.py` and executable block testing in `scripts/code_tester.py`. No file is written until both pass.
-- **Commit format:** `lesson(<category>): <short title>` with a summary body, authored as `bulsu-jbpgarma <2024100798@ms.bulsu.edu.ph>` in the workflow.
+- **Commit format:** `lesson(<category>): <short title>` with a summary body, authored with the triggering actor's GitHub noreply address in the workflow.
 - **Topic history:** `data/topics.json` is the source of truth for previous topics; update it only when a lesson file is written. Existing lesson headers are a fallback for duplicate detection.
 
 ## Conventions

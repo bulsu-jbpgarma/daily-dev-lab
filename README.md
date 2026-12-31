@@ -24,7 +24,7 @@ The repository is already wired to the existing GitHub Actions secret `GEMINI_AP
 | --- | --- | --- |
 | Gemini model | `config.json` → `gemini_model`, `GEMINI_MODEL` env var, or manual workflow `model` input | `gemini-3.5-flash-lite` (free tier) |
 | Schedule | `.github/workflows/daily-lesson.yml` → `on.schedule` | `0 1 * * *` UTC = 9:00 AM PHT |
-| Commit identity | Workflow `commit-lesson` job `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_*` | `bulsu-jbpgarma <2024100798@ms.bulsu.edu.ph>` |
+| Commit identity | Workflow `commit-lesson` job `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_*` | GitHub actor noreply address |
 | Categories | `config.json` → `categories` | JavaScript, React, TypeScript, SQL, Full-Stack Development |
 
 Configuration precedence: **workflow input > environment variable > `config.json` > built-in defaults**. The default model is a stable free-tier model; if Google changes free-tier availability, update `config.json` (for example, `GEMINI_MODEL=gemini-3.5-flash-lite` can be overridden per manual run).
@@ -40,7 +40,7 @@ Manual runs respect the same one-successful-commit-per-day guard as scheduled ru
 
 ### Commit attribution
 
-The workflow commits as `bulsu-jbpgarma <2024100798@ms.bulsu.edu.ph>` (the GitHub-associated email configured locally). If you change the email associated with your GitHub account, update all four `GIT_*` values and `git config` lines in `.github/workflows/daily-lesson.yml` and `config.json`.
+The workflow commits using the triggering GitHub actor's `{actor}@users.noreply.github.com` address, preserving GitHub attribution without exposing a personal email.
 
 ## Local development
 

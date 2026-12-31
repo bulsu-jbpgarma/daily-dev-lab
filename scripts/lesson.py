@@ -30,7 +30,7 @@ def load_config(config_path: Path) -> dict[str, Any]:
         "max_content_attempts": 2,
         "code_timeout_seconds": 10,
         "commit_author_name": "bulsu-jbpgarma",
-        "commit_author_email": "2024100798@ms.bulsu.edu.ph",
+        "commit_author_email": "",
     }
     if config_path.is_file():
         defaults.update(json.loads(config_path.read_text(encoding="utf-8")))
