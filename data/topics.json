@@ -1,0 +1,11 @@
+[
+  {
+    "date": "2026-12-31",
+    "topic": "JavaScript Optional Chaining and Nullish Coalescing",
+    "title": "Demystifying JavaScript Optional Chaining and Nullish Coalescing",
+    "category": "JavaScript",
+    "difficulty": "Beginner",
+    "model": "gemini-3.5-flash-lite",
+    "file": "lessons/2026-12-31-javascript-optional-chaining-and-nullish-coalesc.md"
+  }
+]
