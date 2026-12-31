@@ -23,7 +23,12 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from code_tester import CodeTestError, validate_runnable_code  # noqa: E402
-from gemini_client import GeminiError, extract_text, generate_content  # noqa: E402
+from gemini_client import (  # noqa: E402
+    LESSON_RESPONSE_SCHEMA,
+    GeminiError,
+    extract_text,
+    generate_content,
+)
 from lesson import (  # noqa: E402
     build_commit_message,
     build_prompt,
@@ -136,6 +141,7 @@ def run(args: argparse.Namespace) -> int:
                 max_output_tokens=int(config["max_output_tokens"]),
                 temperature=float(config["temperature"]),
                 max_attempts=int(config["max_api_attempts"]),
+                response_schema=LESSON_RESPONSE_SCHEMA,
             )
         data = parse_response(raw_text)
         errors = validate_lesson(data, excluded_topics=excluded, categories=categories)

@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from code_tester import CodeTestError, _clean_env, extract_code_blocks, validate_runnable_code  # noqa: E402
-from gemini_client import GeminiError, generate_content  # noqa: E402
+from gemini_client import LESSON_RESPONSE_SCHEMA, GeminiError, generate_content  # noqa: E402
 from generate_lesson import has_lesson_commit, lesson_file_for_date  # noqa: E402
 from lesson import (  # noqa: E402
     build_commit_message,
@@ -66,20 +66,29 @@ def _temp_repo() -> Path:
 class GeminiStubHandler(BaseHTTPRequestHandler):
     responses: list[tuple[int, dict]] = []
     seen_keys: list[str | None] = []
+    request_bodies: list[dict] = []
+    delay_seconds = 0.0
     calls = 0
 
     def do_POST(self) -> None:  # noqa: N802
         length = int(self.headers.get("Content-Length", "0"))
-        self.rfile.read(length)
+        GeminiStubHandler.request_bodies.append(json.loads(self.rfile.read(length)))
         GeminiStubHandler.seen_keys.append(self.headers.get("x-goog-api-key"))
-        status, payload = GeminiStubHandler.responses[min(GeminiStubHandler.calls, len(GeminiStubHandler.responses) - 1)]
+        call_number = GeminiStubHandler.calls
         GeminiStubHandler.calls += 1
+        if GeminiStubHandler.delay_seconds and call_number == 0:
+            time.sleep(GeminiStubHandler.delay_seconds)
+        status, payload = GeminiStubHandler.responses[min(call_number, len(GeminiStubHandler.responses) - 1)]
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionAbortedError):
+            # Expected when the client timeout intentionally closes the socket.
+            pass
 
     def log_message(self, fmt: str, *args) -> None:
         pass
@@ -222,6 +231,8 @@ class TestGeminiClient(unittest.TestCase):
     def setUp(self):
         GeminiStubHandler.responses = []
         GeminiStubHandler.seen_keys = []
+        GeminiStubHandler.request_bodies = []
+        GeminiStubHandler.delay_seconds = 0.0
         GeminiStubHandler.calls = 0
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), GeminiStubHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -246,6 +257,81 @@ class TestGeminiClient(unittest.TestCase):
         self.assertEqual(text, '{"topic": "Test"}')
         self.assertEqual(GeminiStubHandler.calls, 2)
         self.assertEqual(GeminiStubHandler.seen_keys, [FAKE_KEY, FAKE_KEY])
+
+    def test_retries_temporary_server_error(self):
+        GeminiStubHandler.responses = [
+            (503, {"error": {"message": "temporary service failure"}}),
+            (200, self._ok_response('{"topic": "valid"}')),
+        ]
+        with patch.dict(os.environ, {"GEMINI_API_BASE_URL": self.base_url}):
+            text = generate_content(
+                "prompt",
+                api_key=FAKE_KEY,
+                model="gemini-3.5-flash-lite",
+                base_delay=0,
+                response_schema=LESSON_RESPONSE_SCHEMA,
+            )
+        self.assertEqual(text, '{"topic": "valid"}')
+        self.assertEqual(GeminiStubHandler.calls, 2)
+
+    def test_retries_timeout(self):
+        GeminiStubHandler.responses = [
+            (200, self._ok_response('{"topic": "slow"}')),
+            (200, self._ok_response('{"topic": "valid"}')),
+        ]
+        GeminiStubHandler.delay_seconds = 0.05
+        with patch.dict(os.environ, {"GEMINI_API_BASE_URL": self.base_url}):
+            text = generate_content(
+                "prompt",
+                api_key=FAKE_KEY,
+                model="gemini-3.5-flash-lite",
+                timeout=0.001,
+                base_delay=0,
+                response_schema=LESSON_RESPONSE_SCHEMA,
+            )
+        self.assertEqual(text, '{"topic": "valid"}')
+        self.assertGreaterEqual(GeminiStubHandler.calls, 2)
+
+    def test_retries_malformed_json_and_uses_native_response_schema(self):
+        GeminiStubHandler.responses = [
+            (200, self._ok_response('{"topic": "truncated"')),
+            (200, self._ok_response('{"topic": "valid"}')),
+        ]
+        with patch.dict(os.environ, {"GEMINI_API_BASE_URL": self.base_url}):
+            text = generate_content(
+                "prompt",
+                api_key=FAKE_KEY,
+                model="gemini-3.5-flash-lite",
+                base_delay=0,
+                response_schema=LESSON_RESPONSE_SCHEMA,
+            )
+        self.assertEqual(text, '{"topic": "valid"}')
+        self.assertEqual(GeminiStubHandler.calls, 2)
+        generation_config = GeminiStubHandler.request_bodies[0]["generationConfig"]
+        self.assertEqual(generation_config["responseMimeType"], "application/json")
+        self.assertEqual(generation_config["responseSchema"], LESSON_RESPONSE_SCHEMA)
+
+    def test_retries_truncated_max_tokens_response(self):
+        truncated = {
+            "candidates": [{
+                "finishReason": "MAX_TOKENS",
+                "content": {"parts": [{"text": '{"topic": "incomplete"'}]},
+            }]
+        }
+        GeminiStubHandler.responses = [
+            (200, truncated),
+            (200, self._ok_response('{"topic": "valid"}')),
+        ]
+        with patch.dict(os.environ, {"GEMINI_API_BASE_URL": self.base_url}):
+            text = generate_content(
+                "prompt",
+                api_key=FAKE_KEY,
+                model="gemini-3.5-flash-lite",
+                base_delay=0,
+                response_schema=LESSON_RESPONSE_SCHEMA,
+            )
+        self.assertEqual(text, '{"topic": "valid"}')
+        self.assertEqual(GeminiStubHandler.calls, 2)
 
     def test_auth_error_does_not_retry_or_leak_key(self):
         GeminiStubHandler.responses = [(403, {"error": {"message": f"API key {FAKE_KEY} invalid"}})]

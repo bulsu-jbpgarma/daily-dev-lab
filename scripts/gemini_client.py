@@ -17,6 +17,19 @@ from typing import Any
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 _KEY_PATTERN = re.compile(r"AIza[0-9A-Za-z_\-]{20,}")
+LESSON_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "title": {"type": "STRING"},
+        "topic": {"type": "STRING"},
+        "category": {"type": "STRING"},
+        "difficulty": {"type": "STRING"},
+        "summary": {"type": "STRING"},
+        "content": {"type": "STRING"},
+    },
+    "required": ["title", "topic", "category", "difficulty", "summary", "content"],
+    "propertyOrdering": ["title", "topic", "category", "difficulty", "summary", "content"],
+}
 
 
 class GeminiError(Exception):
@@ -66,7 +79,10 @@ def extract_text(payload: dict[str, Any]) -> str:
     if finish_reason in ("SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT"):
         raise GeminiError(f"Gemini blocked the response ({finish_reason}).")
     if finish_reason == "MAX_TOKENS":
-        raise GeminiError("Gemini output exceeded max_output_tokens; retry with a smaller lesson.")
+        raise GeminiError(
+            "Gemini output was truncated at max_output_tokens.",
+            retryable=True,
+        )
 
     parts = (candidate.get("content") or {}).get("parts") or []
     # Gemini 3.x thinking models may include "thought": true parts; skip them.
@@ -91,8 +107,9 @@ def generate_content(
     base_delay: float = 5.0,
     timeout: float = 60.0,
     base_url: str | None = None,
+    response_schema: dict[str, Any] | None = None,
 ) -> str:
-    """Generate text with bounded retries for rate limits and transient errors."""
+    """Generate text with bounded retries for API, malformed JSON, and truncation errors."""
     if not api_key:
         raise GeminiError("GEMINI_API_KEY is not set.")
 
@@ -105,12 +122,14 @@ def generate_content(
                 "temperature": temperature,
                 "maxOutputTokens": max_output_tokens,
                 "responseMimeType": "application/json",
+                **({"responseSchema": response_schema} if response_schema else {}),
             },
         }
     ).encode("utf-8")
 
     last_error: GeminiError | None = None
-    attempts = max(1, max_attempts)
+    # Keep the retry budget bounded even if configuration is changed.
+    attempts = min(3, max(1, max_attempts))
     for attempt in range(1, attempts + 1):
         retry_after: float | None = None
         request = urllib.request.Request(
@@ -122,7 +141,19 @@ def generate_content(
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 payload = json.loads(response.read().decode("utf-8"))
-            return extract_text(payload)
+            text = extract_text(payload)
+            if response_schema:
+                try:
+                    json.loads(text)
+                except json.JSONDecodeError as exc:
+                    last_error = GeminiError(
+                        f"Gemini returned malformed JSON: {exc}",
+                        retryable=True,
+                    )
+                else:
+                    return text
+            else:
+                return text
         except urllib.error.HTTPError as exc:
             detail = _safe_detail(exc.read())
             status = exc.code
@@ -146,6 +177,8 @@ def generate_content(
             else:
                 message = f"Gemini request failed (HTTP {status}): {detail}"
             last_error = GeminiError(message, status=status, retryable=retryable)
+        except GeminiError as exc:
+            last_error = exc
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
             last_error = GeminiError(f"Gemini connection/parse error: {exc}", retryable=True)
 
