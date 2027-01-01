@@ -7,5 +7,14 @@
     "difficulty": "Beginner",
     "model": "gemini-3.5-flash-lite",
     "file": "lessons/2026-12-31-javascript-optional-chaining-and-nullish-coalesc.md"
+  },
+  {
+    "date": "2027-01-01",
+    "topic": "TypeScript Discriminated Unions",
+    "title": "TypeScript Discriminated Unions for Type-Safe State",
+    "category": "TypeScript",
+    "difficulty": "Intermediate",
+    "model": "gemini-3.5-flash-lite",
+    "file": "lessons/2027-01-01-typescript-discriminated-unions.md"
   }
 ]
