@@ -16,5 +16,14 @@
     "difficulty": "Intermediate",
     "model": "gemini-3.5-flash-lite",
     "file": "lessons/2027-01-01-typescript-discriminated-unions.md"
+  },
+  {
+    "date": "2027-01-02",
+    "topic": "SQL Common Table Expressions",
+    "title": "Mastering SQL Common Table Expressions (CTEs)",
+    "category": "SQL",
+    "difficulty": "Intermediate",
+    "model": "gemini-3.5-flash-lite",
+    "file": "lessons/2027-01-02-sql-common-table-expressions.md"
   }
 ]
